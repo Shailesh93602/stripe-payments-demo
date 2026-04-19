@@ -1,8 +1,8 @@
-import type { Redis } from 'ioredis';
+import type { Redis } from "ioredis";
 
 const DEDUP_TTL_SECONDS = 86_400; // 24 hours — long enough to cover Stripe retry window
 
-export type IdempotencyStatus = 'new' | 'duplicate';
+export type IdempotencyStatus = "new" | "duplicate";
 
 /**
  * Atomically checks whether an event ID has been processed.
@@ -20,19 +20,22 @@ export async function markEventProcessed(
   // SET key value NX EX ttl — returns 'OK' on first write, null on duplicate
   const result = await redis.set(
     `stripe:event:${eventId}`,
-    '1',
-    'EX',
+    "1",
+    "EX",
     DEDUP_TTL_SECONDS,
-    'NX',
+    "NX",
   );
-  return result === 'OK' ? 'new' : 'duplicate';
+  return result === "OK" ? "new" : "duplicate";
 }
 
 /**
  * Returns whether an event has already been processed.
  * Read-only — does not mark. Used for health-check / status queries.
  */
-export async function isEventProcessed(redis: Redis, eventId: string): Promise<boolean> {
+export async function isEventProcessed(
+  redis: Redis,
+  eventId: string,
+): Promise<boolean> {
   const val = await redis.get(`stripe:event:${eventId}`);
   return val !== null;
 }

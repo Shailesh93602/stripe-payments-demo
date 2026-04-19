@@ -20,7 +20,10 @@ function sleep(ms: number): Promise<void> {
 }
 
 function delayFor(attempt: number, opts: RetryOptions): number {
-  const exponential = Math.min(opts.baseDelayMs * 2 ** attempt, opts.maxDelayMs);
+  const exponential = Math.min(
+    opts.baseDelayMs * 2 ** attempt,
+    opts.maxDelayMs,
+  );
   const jitterMs = opts.jitter ? exponential * opts.jitter * Math.random() : 0;
   return Math.floor(exponential + jitterMs);
 }
@@ -31,7 +34,7 @@ export class RetryExhaustedError extends Error {
     public readonly lastError: Error,
   ) {
     super(`Failed after ${attempts} attempts: ${lastError.message}`);
-    this.name = 'RetryExhaustedError';
+    this.name = "RetryExhaustedError";
   }
 }
 
@@ -46,7 +49,7 @@ export async function withRetry<T>(
   opts: RetryOptions = DEFAULT_RETRY_OPTIONS,
   isRetryable: (err: unknown) => boolean = defaultIsRetryable,
 ): Promise<T> {
-  let lastError: Error = new Error('unknown');
+  let lastError: Error = new Error("unknown");
 
   for (let attempt = 0; attempt < opts.maxAttempts; attempt++) {
     try {
@@ -73,7 +76,7 @@ export async function withRetry<T>(
  * 4xx are not retryable — the request itself is wrong.
  */
 function defaultIsRetryable(err: unknown): boolean {
-  if (err && typeof err === 'object' && 'statusCode' in err) {
+  if (err && typeof err === "object" && "statusCode" in err) {
     const code = (err as { statusCode: number }).statusCode;
     return code >= 500;
   }

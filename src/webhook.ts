@@ -1,7 +1,7 @@
-import type { Request, Response } from 'express';
-import Stripe from 'stripe';
-import { markEventProcessed } from './idempotency';
-import { getRedis } from './redis';
+import type { Request, Response } from "express";
+import Stripe from "stripe";
+import { markEventProcessed } from "./idempotency";
+import { getRedis } from "./redis";
 
 /**
  * Stripe sends webhooks with a `Stripe-Signature` header.
@@ -17,18 +17,23 @@ export async function handleWebhook(
   stripe: Stripe,
   webhookSecret: string,
 ): Promise<void> {
-  const sig = req.headers['stripe-signature'];
+  const sig = req.headers["stripe-signature"];
 
-  if (!sig || typeof sig !== 'string') {
-    res.status(400).json({ error: 'Missing stripe-signature header' });
+  if (!sig || typeof sig !== "string") {
+    res.status(400).json({ error: "Missing stripe-signature header" });
     return;
   }
 
   let event: Stripe.Event;
   try {
-    event = stripe.webhooks.constructEvent(req.body as Buffer, sig, webhookSecret);
+    event = stripe.webhooks.constructEvent(
+      req.body as Buffer,
+      sig,
+      webhookSecret,
+    );
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Signature verification failed';
+    const msg =
+      err instanceof Error ? err.message : "Signature verification failed";
     res.status(400).json({ error: msg });
     return;
   }
@@ -39,7 +44,7 @@ export async function handleWebhook(
   const redis = getRedis();
   const status = await markEventProcessed(redis, event.id);
 
-  if (status === 'duplicate') {
+  if (status === "duplicate") {
     // Acknowledge without reprocessing — Stripe expects a 2xx or it retries
     res.status(200).json({ received: true, duplicate: true });
     return;
@@ -47,17 +52,19 @@ export async function handleWebhook(
 
   // ── Event dispatch ──────────────────────────────────────────────────────
   switch (event.type) {
-    case 'payment_intent.succeeded': {
+    case "payment_intent.succeeded": {
       const intent = event.data.object as Stripe.PaymentIntent;
-      console.log(`[webhook] payment_intent.succeeded id=${intent.id} amount=${intent.amount}`);
+      console.log(
+        `[webhook] payment_intent.succeeded id=${intent.id} amount=${intent.amount}`,
+      );
       break;
     }
-    case 'payment_intent.payment_failed': {
+    case "payment_intent.payment_failed": {
       const intent = event.data.object as Stripe.PaymentIntent;
       console.log(`[webhook] payment_intent.payment_failed id=${intent.id}`);
       break;
     }
-    case 'charge.refunded': {
+    case "charge.refunded": {
       const charge = event.data.object as Stripe.Charge;
       console.log(`[webhook] charge.refunded id=${charge.id}`);
       break;

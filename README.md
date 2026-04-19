@@ -58,7 +58,7 @@ The caller supplies an `idempotencyKey` — Stripe guarantees the same `PaymentI
 ```ts
 // Double-click, network retry, server restart — all return pi_same_id
 stripe.paymentIntents.create(
-  { amount: 1000, currency: 'usd' },
+  { amount: 1000, currency: "usd" },
   { idempotencyKey: `order_${orderId}` },
 );
 ```
@@ -67,12 +67,12 @@ stripe.paymentIntents.create(
 
 ## Retry policy
 
-| Error type | Retried? | Reason |
-|---|---|---|
-| Stripe 5xx | Yes (up to 4×) | Transient server error |
-| Network error (ECONNRESET) | Yes | Transient |
-| 402 card declined | No | Retrying won't fix a bad card |
-| 400 bad request | No | Retrying won't fix invalid params |
+| Error type                 | Retried?       | Reason                            |
+| -------------------------- | -------------- | --------------------------------- |
+| Stripe 5xx                 | Yes (up to 4×) | Transient server error            |
+| Network error (ECONNRESET) | Yes            | Transient                         |
+| 402 card declined          | No             | Retrying won't fix a bad card     |
+| 400 bad request            | No             | Retrying won't fix invalid params |
 
 Exponential backoff: `baseDelay × 2^attempt`, capped at 5s, with 25% jitter to avoid thundering herd after a Stripe outage.
 
@@ -113,23 +113,23 @@ npm run test:coverage # coverage report (target: 80%+)
 
 ## Environment variables
 
-| Variable | Required | Description |
-|---|---|---|
-| `STRIPE_SECRET_KEY` | Yes | `sk_test_...` from Stripe dashboard |
-| `STRIPE_WEBHOOK_SECRET` | Yes | `whsec_...` from `stripe listen` or Stripe dashboard |
-| `REDIS_URL` | Yes | Redis connection string (default: `redis://localhost:6379`) |
-| `PORT` | No | HTTP port (default: 3002) |
+| Variable                | Required | Description                                                 |
+| ----------------------- | -------- | ----------------------------------------------------------- |
+| `STRIPE_SECRET_KEY`     | Yes      | `sk_test_...` from Stripe dashboard                         |
+| `STRIPE_WEBHOOK_SECRET` | Yes      | `whsec_...` from `stripe listen` or Stripe dashboard        |
+| `REDIS_URL`             | Yes      | Redis connection string (default: `redis://localhost:6379`) |
+| `PORT`                  | No       | HTTP port (default: 3002)                                   |
 
 ---
 
 ## Endpoints
 
-| Method | Path | Description |
-|---|---|---|
-| `POST` | `/webhook` | Stripe webhook receiver — raw body, signature verified |
+| Method | Path                     | Description                                                |
+| ------ | ------------------------ | ---------------------------------------------------------- |
+| `POST` | `/webhook`               | Stripe webhook receiver — raw body, signature verified     |
 | `POST` | `/create-payment-intent` | Create payment intent with caller-supplied idempotency key |
-| `POST` | `/simulate-payment` | Demo endpoint — server generates idempotency key |
-| `GET` | `/health` | Health check |
+| `POST` | `/simulate-payment`      | Demo endpoint — server generates idempotency key           |
+| `GET`  | `/health`                | Health check                                               |
 
 ---
 

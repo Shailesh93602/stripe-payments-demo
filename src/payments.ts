@@ -1,5 +1,5 @@
-import Stripe from 'stripe';
-import { withRetry, DEFAULT_RETRY_OPTIONS } from './retry';
+import Stripe from "stripe";
+import { withRetry, DEFAULT_RETRY_OPTIONS } from "./retry";
 
 export interface CreatePaymentParams {
   amountCents: number;

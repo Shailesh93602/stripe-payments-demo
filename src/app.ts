@@ -1,18 +1,18 @@
-import express, { type Request, type Response } from 'express';
-import morgan from 'morgan';
-import Stripe from 'stripe';
-import { handleWebhook } from './webhook';
-import { createPaymentIntent } from './payments';
+import express, { type Request, type Response } from "express";
+import morgan from "morgan";
+import Stripe from "stripe";
+import { handleWebhook } from "./webhook";
+import { createPaymentIntent } from "./payments";
 
 export function createApp(stripe: Stripe, webhookSecret: string) {
   const app = express();
 
-  app.use(morgan('dev'));
+  app.use(morgan("dev"));
 
   // Raw body required for Stripe signature verification — must come before json()
   app.post(
-    '/webhook',
-    express.raw({ type: 'application/json' }),
+    "/webhook",
+    express.raw({ type: "application/json" }),
     (req: Request, res: Response) => {
       void handleWebhook(req, res, stripe, webhookSecret);
     },
@@ -20,8 +20,8 @@ export function createApp(stripe: Stripe, webhookSecret: string) {
 
   app.use(express.json());
 
-  app.get('/health', (_req: Request, res: Response) => {
-    res.json({ status: 'ok' });
+  app.get("/health", (_req: Request, res: Response) => {
+    res.json({ status: "ok" });
   });
 
   /**
@@ -32,7 +32,7 @@ export function createApp(stripe: Stripe, webhookSecret: string) {
    * the order/cart. Stripe guarantees the same PaymentIntent is returned for the
    * same key, so double-clicks or network retries never create duplicate charges.
    */
-  app.post('/create-payment-intent', async (req: Request, res: Response) => {
+  app.post("/create-payment-intent", async (req: Request, res: Response) => {
     const { amountCents, currency, description, idempotencyKey } = req.body as {
       amountCents?: number;
       currency?: string;
@@ -41,7 +41,10 @@ export function createApp(stripe: Stripe, webhookSecret: string) {
     };
 
     if (!amountCents || !currency || !description || !idempotencyKey) {
-      res.status(400).json({ error: 'amountCents, currency, description, idempotencyKey are required' });
+      res.status(400).json({
+        error:
+          "amountCents, currency, description, idempotencyKey are required",
+      });
       return;
     }
 
@@ -54,7 +57,7 @@ export function createApp(stripe: Stripe, webhookSecret: string) {
       });
       res.json(result);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Payment failed';
+      const msg = err instanceof Error ? err.message : "Payment failed";
       res.status(500).json({ error: msg });
     }
   });
@@ -64,8 +67,12 @@ export function createApp(stripe: Stripe, webhookSecret: string) {
    * Convenience endpoint for demos — generates the idempotency key server-side
    * so the demo UI doesn't need to supply one.
    */
-  app.post('/simulate-payment', async (req: Request, res: Response) => {
-    const { amountCents = 1000, currency = 'usd', description = 'Demo payment' } = req.body as {
+  app.post("/simulate-payment", async (req: Request, res: Response) => {
+    const {
+      amountCents = 1000,
+      currency = "usd",
+      description = "Demo payment",
+    } = req.body as {
       amountCents?: number;
       currency?: string;
       description?: string;
@@ -82,7 +89,7 @@ export function createApp(stripe: Stripe, webhookSecret: string) {
       });
       res.json({ ...result, idempotencyKey });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Payment failed';
+      const msg = err instanceof Error ? err.message : "Payment failed";
       res.status(500).json({ error: msg });
     }
   });
