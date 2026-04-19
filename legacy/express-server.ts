@@ -1,6 +1,6 @@
 import "dotenv/config";
 import Stripe from "stripe";
-import { createApp } from "./app";
+import { createApp } from "./express-app";
 
 const stripeSecretKey = process.env.STRIPE_SECRET_KEY;
 const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;

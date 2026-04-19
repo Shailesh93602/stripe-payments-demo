@@ -1,15 +1,15 @@
 {
   "name": "stripe-payments-demo",
   "version": "1.0.0",
-  "description": "Stripe webhook idempotency + payment intent retry demo",
-  "main": "dist/server.js",
+  "description": "Stripe webhook idempotency + payment intent retry demo (Next.js 16 App Router)",
   "scripts": {
-    "dev": "ts-node-dev --respawn src/server.ts",
-    "build": "tsc",
-    "start": "node dist/server.js",
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "dev:legacy": "ts-node-dev --respawn legacy/express-server.ts",
     "test": "jest --runInBand",
     "test:coverage": "jest --runInBand --coverage",
-    "lint": "eslint src --ext .ts",
+    "lint": "eslint src legacy app lib --ext .ts,.tsx",
     "type-check": "tsc --noEmit",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
@@ -19,6 +19,9 @@
     "express": "^4.18.2",
     "ioredis": "^5.3.2",
     "morgan": "^1.10.0",
+    "next": "^16.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
     "stripe": "^14.10.0"
   },
   "devDependencies": {
@@ -26,6 +29,8 @@
     "@types/jest": "^29.5.11",
     "@types/morgan": "^1.9.9",
     "@types/node": "^20.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
     "@types/supertest": "^6.0.2",
     "@typescript-eslint/eslint-plugin": "^8.58.2",
     "@typescript-eslint/parser": "^8.58.2",
@@ -38,6 +43,6 @@
     "typescript": "^5.3.0"
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=18.18.0"
   }
 }

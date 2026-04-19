@@ -3,7 +3,12 @@ const tsParser = require("@typescript-eslint/parser");
 
 module.exports = [
   {
-    files: ["src/**/*.ts"],
+    files: [
+      "src/**/*.ts",
+      "legacy/**/*.ts",
+      "app/**/*.{ts,tsx}",
+      "lib/**/*.ts",
+    ],
     languageOptions: {
       parser: tsParser,
       parserOptions: { project: "./tsconfig.json" },
@@ -19,6 +24,12 @@ module.exports = [
     },
   },
   {
-    ignores: ["dist/**", "node_modules/**", "src/__tests__/**"],
+    ignores: [
+      "dist/**",
+      ".next/**",
+      "node_modules/**",
+      "src/__tests__/**",
+      "next-env.d.ts",
+    ],
   },
 ];

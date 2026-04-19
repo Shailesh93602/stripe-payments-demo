@@ -1,0 +1,15 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "functions": {
+    "app/api/webhook/route.ts": {
+      "runtime": "nodejs20.x"
+    },
+    "app/api/create-payment-intent/route.ts": {
+      "runtime": "nodejs20.x"
+    },
+    "app/api/simulate-payment/route.ts": {
+      "runtime": "nodejs20.x"
+    }
+  }
+}

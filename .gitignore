@@ -1,5 +1,10 @@
 node_modules/
 dist/
+.next/
+.vercel/
 .env
+.env.local
 *.js.map
 coverage/
+next-env.d.ts
+tsconfig.tsbuildinfo
