@@ -60,6 +60,8 @@ export default function HomePage(): ReactNode {
         Source:{" "}
         <a
           href="https://github.com/Shailesh93602/stripe-payments-demo"
+          target="_blank"
+          rel="noopener noreferrer"
           style={{ color: "#93c5fd" }}
         >
           github.com/Shailesh93602/stripe-payments-demo
