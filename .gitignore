@@ -8,3 +8,7 @@ dist/
 coverage/
 next-env.d.ts
 tsconfig.tsbuildinfo
+.vercel
+
+# Quality audit artifact — kept local
+quality.md
