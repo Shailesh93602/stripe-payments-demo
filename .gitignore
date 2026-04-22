@@ -4,11 +4,19 @@ dist/
 .vercel/
 .env
 .env.local
+.env.*.local
 *.js.map
+*.log
 coverage/
 next-env.d.ts
 tsconfig.tsbuildinfo
 .vercel
+
+# OS / editor
+.DS_Store
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
 
 # Quality audit artifact — kept local
 quality.md
