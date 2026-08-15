@@ -72,14 +72,26 @@ export async function withRetry<T>(
 
 /**
  * Stripe errors with `statusCode >= 500` are server-side and retryable.
- * Network errors (no `statusCode`) are also retryable.
+ * Network errors (no status at all) are also retryable.
  * 4xx are not retryable — the request itself is wrong.
+ *
+ * Both `statusCode` (the Stripe SDK's convention) and `status` are inspected.
+ * Reading only `statusCode` meant an error using the `status` convention —
+ * undici/axios-shaped errors, or anything re-throwing a Stripe failure through
+ * a wrapper — fell through to "no status found" and got retried 4 times even
+ * when it was a 400.
  */
 function defaultIsRetryable(err: unknown): boolean {
-  if (err && typeof err === "object" && "statusCode" in err) {
-    const code = (err as { statusCode: number }).statusCode;
-    return code >= 500;
+  if (err && typeof err === "object") {
+    const { statusCode, status } = err as {
+      statusCode?: unknown;
+      status?: unknown;
+    };
+    const code = typeof statusCode === "number" ? statusCode : status;
+    if (typeof code === "number") {
+      return code >= 500;
+    }
   }
-  // Network/timeout errors have no statusCode
+  // Network/timeout errors carry no status code.
   return true;
 }

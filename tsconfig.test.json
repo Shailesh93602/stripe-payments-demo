@@ -7,5 +7,5 @@
     "noEmit": false,
     "isolatedModules": false
   },
-  "include": ["src/**/*.ts", "legacy/**/*.ts"]
+  "include": ["src/**/*.ts", "legacy/**/*.ts", "lib/**/*.ts", "app/**/*.ts"]
 }

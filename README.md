@@ -4,7 +4,7 @@ Production-grade Stripe integration patterns: webhook signature verification, Re
 
 **Stack:** Next.js 16 (App Router), TypeScript, Stripe SDK v14, ioredis. Deploys to Vercel.
 
-**29 tests** — idempotency (9), webhook (8), payments (5), retry (6), app (5).
+**61 tests** — webhook route integration, real-Redis concurrency race, measured retry backoff/jitter, plus the original helper + legacy-Express unit suites.
 
 ---
 
@@ -26,9 +26,9 @@ Second delivery of evt_abc (Stripe retry):
   -> return 200 immediately, skip processing
 ```
 
-`SET ... NX` (set if not exists) is atomic — no race condition between two concurrent deliveries of the same event.
+`SET ... NX` (set if not exists) is atomic — no race condition between two concurrent deliveries of the same event. This is verified against a real Redis, not a mock: `webhook-route.integration.test.ts` fires 25 identical signed deliveries concurrently and asserts exactly one of them processes.
 
-24-hour TTL covers Stripe's full 7-day retry window with headroom.
+**On the 24-hour TTL:** it is a _bounded_ dedup window, not full coverage of Stripe's retry schedule. Stripe keeps retrying a failing endpoint with exponential backoff for substantially longer than a day (up to ~3 days in live mode — see the [Stripe webhook docs](https://docs.stripe.com/webhooks#retries) for the current schedule). A retry that lands after the key expires **will** be processed a second time. That is the deliberate trade-off: bounded key growth in exchange for a dedup window that covers the overwhelming majority of retries (Stripe's first several attempts all fall inside 24h) rather than an unbounded ledger. If you need true exactly-once over the full retry window, persist processed event IDs in your database alongside the fulfillment write in one transaction and treat Redis as a fast-path cache.
 
 ---
 
@@ -76,7 +76,7 @@ export async function POST(req: NextRequest) {
 }
 ```
 
-- The Stripe Node SDK and ioredis both depend on Node built-ins, so the route must run on `nodejs20.x` (pinned in `vercel.json`).
+- The Stripe Node SDK and ioredis both depend on Node built-ins, so the route must run on the Node runtime. That is pinned per-route with `export const runtime = "nodejs"` — **not** in `vercel.json`, which only declares the framework.
 - `req.text()` (not `req.json()`) preserves the exact bytes Stripe signed — JSON-parsing and re-stringifying would break HMAC verification.
 - `force-dynamic` prevents Next.js from attempting to pre-render / cache a POST route.
 
@@ -104,21 +104,26 @@ stripe.paymentIntents.create(
 | Network error (ECONNRESET) | Yes            | Transient                         |
 | 402 card declined          | No             | Retrying won't fix a bad card     |
 | 400 bad request            | No             | Retrying won't fix invalid params |
+| 429 rate limited           | No             | See the caveat below              |
 
-Exponential backoff: `baseDelay * 2^attempt`, capped at 5s, with 25% jitter to avoid thundering herd after a Stripe outage.
+Exponential backoff: `baseDelay * 2^attempt`, capped at 5s, with 25% jitter to avoid thundering herd after a Stripe outage. `retry-timing.test.ts` measures the real wall-clock gaps between attempts to prove the backoff grows and the jitter actually varies — fake timers would pass even if every sleep were 0ms.
+
+Both `err.statusCode` (the Stripe SDK's convention) and `err.status` are inspected, so a 4xx surfaced by a wrapper or an undici/axios-shaped error is skipped too.
 
 **Rule: don't retry 4xx.** A 402 or 400 is deterministic — the same request will fail again. Retrying wastes API quota and delays the user-visible failure.
+
+**Caveat — 429:** this demo's rule is a blunt "skip all 4xx", so rate-limit responses are not retried. Stripe _does_ recommend retrying 429 with backoff. A production policy should carve 429 (and 409 conflict) out of the skip list; it is left blunt here because the teaching point is the 4xx/5xx split.
 
 ---
 
 ## Endpoints
 
-| Method | Path                         | Description                                                |
-| ------ | ---------------------------- | ---------------------------------------------------------- |
-| `POST` | `/api/webhook`               | Stripe webhook receiver — raw body, signature verified     |
-| `POST` | `/api/create-payment-intent` | Create payment intent with caller-supplied idempotency key |
-| `POST` | `/api/simulate-payment`      | Demo endpoint — server generates idempotency key           |
-| `GET`  | `/api/health`                | Health check                                               |
+| Method | Path                         | Description                                                         |
+| ------ | ---------------------------- | ------------------------------------------------------------------- |
+| `POST` | `/api/webhook`               | Stripe webhook receiver — raw body, signature verified              |
+| `POST` | `/api/create-payment-intent` | Create payment intent with caller-supplied idempotency key          |
+| `POST` | `/api/simulate-payment`      | Demo endpoint — server generates idempotency key                    |
+| `GET`  | `/api/health`                | Liveness probe only — returns `{status:"ok"}`, does not check Redis |
 
 ---
 
@@ -149,11 +154,16 @@ stripe listen --forward-to localhost:3000/api/webhook
 ## Running tests
 
 ```bash
-npm test              # 29 tests, ~2s
+npm test              # 61 tests
 npm run test:coverage # coverage report (target: 80%+)
 ```
 
-The test suite exercises the pure helpers (`idempotency.ts`, `retry.ts`, `payments.ts`) and the legacy Express app factory (`legacy/express-app.ts`) via supertest. Because the Next.js route handlers are thin wrappers over the same helpers, full coverage of the helpers transitively covers the routes.
+Two layers:
+
+- **Unit (29)** — the pure helpers (`idempotency.ts`, `retry.ts`, `payments.ts`) and the legacy Express app factory via supertest. These use mocked Redis and mocked Stripe.
+- **Integration (32)** — `webhook-route.integration.test.ts` imports the _actual_ deployed handler (`app/api/webhook/route.ts`) and drives it with real `Request` objects, locally-signed Stripe signatures and a **real Redis** (db 9). `retry-timing.test.ts` measures real wall-clock backoff. These are the tests that can fail if a guarantee regresses; the mocked ones cannot.
+
+`npm test` needs a Redis on `redis://localhost:6379` (override with `TEST_REDIS_URL`). No test ever calls Stripe — webhook signatures are HMACs computed locally with a local secret, which is the same code path `constructEvent` verifies in production.
 
 ---
 
@@ -169,7 +179,7 @@ The test suite exercises the pure helpers (`idempotency.ts`, `retry.ts`, `paymen
    - Events: `payment_intent.succeeded`, `payment_intent.payment_failed`, `charge.refunded`
    - Copy the `whsec_...` signing secret into the `STRIPE_WEBHOOK_SECRET` env var.
 
-`vercel.json` pins the payment + webhook routes to `nodejs20.x` so Vercel doesn't deploy them on the edge runtime.
+Each route pins itself to the Node runtime with `export const runtime = "nodejs"`, so Vercel never deploys them on the edge runtime. `vercel.json` only sets `framework: nextjs`.
 
 ---
 
@@ -216,7 +226,7 @@ src/                         Pure helpers, unchanged by the port
   redis.ts                   ioredis client singleton
   webhook.ts                 Express-flavored webhook handler (used by legacy)
   app.ts                     Back-compat shim -> legacy/express-app.ts
-  __tests__/                 Jest + supertest suite (29 tests)
+  __tests__/                 Jest suite (61 tests — unit + real-Redis integration)
 
 legacy/
   express-app.ts             Express app factory
