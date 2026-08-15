@@ -20,7 +20,7 @@ npm run start            # Next.js production start
 npm run lint
 npm run type-check
 npm run format / format:check
-npm test                 # 29 tests — idempotency + webhook + payments + retry + app
+npm test                 # 61 tests — needs a real Redis on localhost:6379
 ```
 
 ## Architecture
@@ -31,7 +31,8 @@ app/
     webhook/route.ts                POST — reads req.text() (RAW body), stripe.webhooks.constructEvent, SETNX on stripe:event:{id}, handler, 200 ack
     create-payment-intent/route.ts  POST — stripe.paymentIntents.create with idempotencyKey + exponential-backoff retry
     simulate-payment/route.ts       POST — test helper
-    health/route.ts                 GET — redis ping, returns 200 if healthy
+    health/route.ts                 GET — LIVENESS ONLY: returns {status:"ok"}. It does NOT ping Redis,
+                                    so a green /api/health does not mean the idempotency guard works.
   page.tsx                          Read-only demo UI explaining endpoints + sequence
   layout.tsx
 
@@ -56,17 +57,17 @@ next.config.js, vercel.json
 
 ## Environment variables
 
-| Variable | Required | Purpose |
-|---|---|---|
-| `STRIPE_SECRET_KEY` | Yes | Stripe API secret key (test mode acceptable for demo) |
+| Variable                | Required   | Purpose                                                                     |
+| ----------------------- | ---------- | --------------------------------------------------------------------------- |
+| `STRIPE_SECRET_KEY`     | Yes        | Stripe API secret key (test mode acceptable for demo)                       |
 | `STRIPE_WEBHOOK_SECRET` | Yes (prod) | Signing secret from Stripe Dashboard → Webhooks → Endpoint → Signing secret |
-| `REDIS_URL` | Yes | Upstash recommended on Vercel; any Redis URL locally |
-| `PORT` | Optional | Only for legacy Express path |
+| `REDIS_URL`             | Yes        | Upstash recommended on Vercel; any Redis URL locally                        |
+| `PORT`                  | Optional   | Only for legacy Express path                                                |
 
 ## The 3 patterns this demo teaches
 
 1. **Webhook idempotency via SETNX**
-   - Key: `stripe:event:{event.id}`, 24h TTL (covers Stripe's 7-day retry window with buffer — only the first delivery in any 24h bucket processes).
+   - Key: `stripe:event:{event.id}`, 24h TTL. **This is a bounded dedup window, NOT full coverage of Stripe's retry schedule** — Stripe retries a failing endpoint for longer than a day, so a retry arriving after the key expires is reprocessed. Verified by test (`once the dedup key expires, the same event processes again`). Don't repeat the old "covers Stripe's 7-day retry window" line; it was wrong in both directions (the window isn't 7 days, and 24h wouldn't cover it if it were). True exactly-once over the whole window needs the event ID persisted in the DB alongside the fulfillment write.
    - Atomic: `SET key '1' EX 86400 NX`. If it returns `OK`, this is the first delivery — proceed. If it returns `nil`, already processed — skip.
    - **Critical:** raw body is required for HMAC — `await req.text()` in the Next.js route, NOT `req.json()`. Stripe signs the exact bytes.
 
@@ -81,7 +82,14 @@ next.config.js, vercel.json
 
 ## Testing
 
-29 tests. The pure helpers (`src/{idempotency,retry,payments,webhook}.ts`) are tested directly via supertest against a tiny Express harness (`src/express-for-tests.ts`). The Next.js port preserved these tests unchanged via a back-compat shim at `src/app.ts`.
+**61 tests, two layers. `npm test` requires a real Redis on `redis://localhost:6379`** (scratch db 9; override with `TEST_REDIS_URL`).
+
+- **29 unit tests** — the pure helpers (`src/{idempotency,retry,payments,webhook}.ts`) via supertest against a tiny Express harness (`src/express-for-tests.ts`), preserved from the pre-Next.js port through the shim at `src/app.ts`. Redis and Stripe are both mocked here, so these prove control flow only.
+- **32 integration tests** — added because the unit layer could not fail on any of the headline claims:
+  - `src/__tests__/webhook-route.integration.test.ts` imports the real `app/api/webhook/route.ts` and drives it with real `Request` objects against real Redis. Covers the signature matrix (valid / tampered-body-with-original-signature / missing header / wrong secret / stale timestamp), byte-exactness of the raw body (a pretty-printed re-serialization of the same JSON must be rejected), a **25-way concurrent race** asserting exactly one side effect, real TTL, and post-expiry reprocessing.
+  - `src/__tests__/retry-timing.test.ts` uses real timers to measure the actual gaps between attempts — the pre-existing retry tests run under `jest.useFakeTimers()` and would pass even if every backoff slept 0ms.
+
+**Never call the real Stripe API from a test.** Webhook signatures are HMAC-SHA256 over `{timestamp}.{rawBody}` and can be produced locally with any secret; `constructEvent` runs the identical verification path it runs in production.
 
 ## Deployment notes
 
